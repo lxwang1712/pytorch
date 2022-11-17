@@ -4177,6 +4177,72 @@ class CommonTemplate:
             rtol=0.5,
         )
 
+    def test_conv_backward(self):
+        def fn(grad_out, inp, weight):
+            def shrink_rank(x, rank):
+                res = x
+                while res.dim() > rank:
+                    res = torch.select(res, -1, 0)
+                return res
+
+            out1 = aten.convolution_backward(
+                *[shrink_rank(x, 4) for x in [grad_out, inp, weight]],
+                [C],
+                [1, 1],
+                [0, 0],
+                [1, 1],
+                False,
+                [0, 0],
+                1,
+                [True, True, True],
+            )
+            out2 = aten.convolution_backward(
+                *[shrink_rank(x, 4) for x in [grad_out, inp, weight]],
+                [C],
+                [1, 1],
+                [0, 0],
+                [1, 1],
+                False,
+                [0, 0],
+                1,
+                [True, False, False],
+            )
+            out3 = aten.convolution_backward(
+                *[shrink_rank(x, 3) for x in [grad_out, inp, weight]],
+                [C],
+                [1],
+                [0],
+                [1],
+                False,
+                [0],
+                1,
+                [True, True, True],
+            )
+            out4 = aten.convolution_backward(
+                *[shrink_rank(x, 5) for x in [grad_out, inp, weight]],
+                [C],
+                [1, 1, 1],
+                [0, 0, 0],
+                [1, 1, 1],
+                False,
+                [0, 0, 0],
+                1,
+                [True, True, True],
+            )
+            return (out1, out2, out3, out4)
+
+        B = 3
+        C = 4
+        H = 5
+        self.common(
+            fn,
+            [
+                torch.randn(B, C, H - 2, H - 2, H - 2),
+                torch.randn(B, C, H, H, H),
+                torch.randn(C, C, 3, 3, 3),
+            ],
+        )
+
     @unittest.skip(
         """
         FIXME: In the case of having equally max/min elements, our implementation returns
